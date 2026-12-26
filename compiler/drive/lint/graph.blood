@@ -783,7 +783,7 @@ priv fn lint_scope_export_roots(
 }
 
 /// Resolve `lookup` in one pass matching `qv2_library_exports_in`: package name, then exact
-/// definition, then namespace scope. `raw` is preserved for diagnostics.
+/// function, then namespace scope. `raw` is preserved for diagnostics.
 priv fn resolve_explicit_entry_in(
     mut cs: blood.query.QuerySession,
     nodes: [LintNode],
@@ -798,18 +798,24 @@ priv fn resolve_explicit_entry_in(
             return .Some(if found.len() != 0 { .Ok(.Scope(found)) } else { .Err("public @export functions in '$raw'") })
         }
     }
-    if (for n in nodes { if n.full == lookup { break true } } else { false }) {
-        return .Some(.Ok(.Exact(lookup.clone())))
+    let saw_non_fn = false
+    for n in nodes {
+        if n.full != lookup { continue }
+        if lint_k2_tag_of(n.tag) is .Some(.Fn) {
+            return .Some(.Ok(.Exact(lookup.clone())))
+        }
+        saw_non_fn = true
     }
     if lint_scope_export_roots(mut cs, nodes, entries_list, .None, lookup)? is .Some(found) {
         return .Some(if found.len() != 0 { .Ok(.Scope(found)) } else { .Err("public @export functions in '$raw'") })
     }
+    if saw_non_fn { return .Some(.Err("function '$raw'")) }
     .None
 }
 
 /// Resolve one explicit `--entry` operand in `qv2_library_exports` order: verbatim package name,
-/// exact definition, and namespace scope, then raw-identifier-normalized package name, exact
-/// definition, and namespace scope. Uses `qv2_target_package_by_name` (matching package names only,
+/// exact function, and namespace scope, then raw-identifier-normalized package name, exact
+/// function, and namespace scope. Uses `qv2_target_package_by_name` (matching package names only,
 /// skipping member directories and `.`, since warm discovery drops `program.root`).
 priv fn lint_resolve_explicit_entry(
     mut cs: blood.query.QuerySession,
